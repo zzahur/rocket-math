@@ -120,7 +120,7 @@ function nextQuestion() {
         return;
     }
 
-    timeLeft = 10;
+    timeLeft = 30;
     document.getElementById("timer-display").innerText = `⏱️ ${timeLeft}s`;
     
     clearInterval(timerInterval);
