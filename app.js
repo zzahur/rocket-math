@@ -1,5 +1,7 @@
 // Your live Google Apps Script Web App URL
 const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbypSSkYKvEDBSbIZfzMILzgZMYie7_atMgwTjEu4LsCTjvd8M1IJafwoM6frFh4VcU/exec";
+const QUESTION_TIME = 30; // Single source of truth for timer duration (seconds)
+const TOTAL_QUESTIONS = 10;
 
 // Avatar Customization Config (Mii-style simple)
 const AVATAR_OPTIONS = [
@@ -18,14 +20,13 @@ const AVATAR_OPTIONS = [
 // Global Game State Variables
 let selectedOperation = null;
 let currentScore = 0;
-let currentLevel = 1;
 let questionCount = 0;
 let correctAnswer = 0;
 let timerInterval = null;
-let timeLeft = 30;
+let timeLeft = QUESTION_TIME;
 let avatarIndex = 0;
 let playerName = "Anonymous Explorer";
-let currentLeaderboardOp = "addition"; // Default active filter tab
+let currentLeaderboardOp = "addition";
 
 // DOM Elements
 const screens = {
@@ -41,18 +42,20 @@ function switchScreen(screenName) {
     screens[screenName].classList.add("active");
 }
 
+function applyAvatarStyle(el, avatar, fontSize) {
+    el.style.backgroundColor = avatar.color;
+    el.style.borderColor = avatar.color;
+    el.style.display = "flex";
+    el.style.justifyContent = "center";
+    el.style.alignItems = "center";
+    el.style.fontSize = fontSize;
+    el.textContent = avatar.icon;
+}
+
 // Character Creation: Update Preview
 function updateAvatarPreview() {
     const avatar = AVATAR_OPTIONS[avatarIndex];
-    const previewEl = document.getElementById("avatar-preview");
-    
-    previewEl.style.backgroundColor = avatar.color;
-    previewEl.style.borderColor = avatar.color;
-    previewEl.style.display = 'flex';
-    previewEl.style.justifyContent = 'center';
-    previewEl.style.alignItems = 'center';
-    previewEl.style.fontSize = '80px';
-    previewEl.innerText = avatar.icon;
+    applyAvatarStyle(document.getElementById("avatar-preview"), avatar, "80px");
 }
 
 updateAvatarPreview();
@@ -79,16 +82,7 @@ nameInputEl.addEventListener("input", (e) => {
 document.getElementById("create-profile-btn").addEventListener("click", () => {
     playerName = nameInputEl.value.trim() || "Anonymous Explorer";
     const avatar = AVATAR_OPTIONS[avatarIndex];
-    
-    const hdrAvatarEl = document.getElementById("header-avatar");
-    hdrAvatarEl.style.backgroundColor = avatar.color;
-    hdrAvatarEl.style.borderColor = avatar.color;
-    hdrAvatarEl.style.display = 'flex';
-    hdrAvatarEl.style.justifyContent = 'center';
-    hdrAvatarEl.style.alignItems = 'center';
-    hdrAvatarEl.style.fontSize = '18px';
-    hdrAvatarEl.innerText = avatar.icon;
-    
+    applyAvatarStyle(document.getElementById("header-avatar"), avatar, "18px");
     switchScreen("menu");
 });
 
@@ -96,8 +90,8 @@ document.getElementById("create-profile-btn").addEventListener("click", () => {
 document.querySelectorAll(".op-btn").forEach(btn => {
     btn.addEventListener("click", (e) => {
         document.querySelectorAll(".op-btn").forEach(b => b.classList.remove("selected"));
-        e.target.classList.add("selected");
-        selectedOperation = e.target.getAttribute("data-op");
+        e.currentTarget.classList.add("selected");
+        selectedOperation = e.currentTarget.getAttribute("data-op");
         document.getElementById("start-btn").disabled = false;
     });
 });
@@ -105,9 +99,8 @@ document.querySelectorAll(".op-btn").forEach(btn => {
 // Start Game
 document.getElementById("start-btn").addEventListener("click", () => {
     currentScore = 0;
-    currentLevel = 1;
     questionCount = 0;
-    document.getElementById("score-display").innerText = `Score: ${currentScore}`;
+    document.getElementById("score-display").textContent = `Score: ${currentScore}`;
     switchScreen("game");
     nextQuestion();
 });
@@ -115,18 +108,19 @@ document.getElementById("start-btn").addEventListener("click", () => {
 // Question Generator Engine
 function nextQuestion() {
     questionCount++;
-    if (questionCount > 10) {
+    if (questionCount > TOTAL_QUESTIONS) {
         endGame();
         return;
     }
 
-    timeLeft = 30;
-    document.getElementById("timer-display").innerText = `⏱️ ${timeLeft}s`;
+    timeLeft = QUESTION_TIME;
+    const timerEl = document.getElementById("timer-display");
+    timerEl.textContent = `⏱️ ${timeLeft}s`;
     
     clearInterval(timerInterval);
     timerInterval = setInterval(() => {
         timeLeft--;
-        document.getElementById("timer-display").innerText = `⏱️ ${timeLeft}s`;
+        timerEl.textContent = `⏱️ ${timeLeft}s`;
         if (timeLeft <= 0) {
             clearInterval(timerInterval);
             nextQuestion(); 
@@ -134,7 +128,7 @@ function nextQuestion() {
     }, 1000);
 
     let num1, num2, qText;
-    let isAlgebra = (questionCount === 10); // Final question is the algebra "backwards" challenge!
+    const isAlgebra = (questionCount === TOTAL_QUESTIONS);
 
     if (selectedOperation === "addition") {
         num1 = Math.floor(Math.random() * 50) + 1;
@@ -153,46 +147,51 @@ function nextQuestion() {
         qText = isAlgebra ? `${num1} × ? = ${correctAnswer}` : `${num1} × ${num2} = ?`;
     } else if (selectedOperation === "division") {
         num2 = Math.floor(Math.random() * 10) + 1;
-        let multiplier = Math.floor(Math.random() * 10) + 1;
+        const multiplier = Math.floor(Math.random() * 10) + 1;
         num1 = num2 * multiplier; 
         correctAnswer = multiplier;
         qText = isAlgebra ? `? × ${num2} = ${num1}` : `${num1} ÷ ${num2} = ?`;
     }
 
-    document.getElementById("question-text").innerText = qText;
-    document.getElementById("answer-input").value = "";
-    document.getElementById("answer-input").focus();
+    document.getElementById("question-text").textContent = qText;
+    const answerInput = document.getElementById("answer-input");
+    answerInput.value = "";
+    answerInput.focus();
 }
 
 // Confetti Effects
 function burstConfetti() {
-    confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+    if (typeof confetti === "function") {
+        confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+    }
 }
 
 function celebrationShower() {
-    confetti({ particleCount: 150, angle: 60, spread: 70, origin: { x: 0, y: 0.8 } });
-    confetti({ particleCount: 150, angle: 120, spread: 70, origin: { x: 1, y: 0.8 } });
+    if (typeof confetti === "function") {
+        confetti({ particleCount: 150, angle: 60, spread: 70, origin: { x: 0, y: 0.8 } });
+        confetti({ particleCount: 150, angle: 120, spread: 70, origin: { x: 1, y: 0.8 } });
+    }
 }
 
 // Answer Submission
 function submitAnswer() {
-    const userAns = Number(document.getElementById("answer-input").value);
-    
-    if (document.getElementById("answer-input").value === "") return;
+    const rawValue = document.getElementById("answer-input").value.trim();
+    if (rawValue === "") return;
 
+    const userAns = Number(rawValue);
     if (userAns === correctAnswer) {
         clearInterval(timerInterval);
         burstConfetti(); 
         
-        let pointsEarned = 10 + (timeLeft * 2);
+        const pointsEarned = 10 + (timeLeft * 2);
         currentScore += pointsEarned;
-        document.getElementById("score-display").innerText = `Score: ${currentScore}`;
+        document.getElementById("score-display").textContent = `Score: ${currentScore}`;
     }
     nextQuestion();
 }
 
 document.getElementById("submit-answer-btn").addEventListener("click", submitAnswer);
-document.getElementById("answer-input").addEventListener("keypress", (e) => {
+document.getElementById("answer-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitAnswer();
 });
 
@@ -200,25 +199,18 @@ document.getElementById("answer-input").addEventListener("keypress", (e) => {
 function endGame() {
     clearInterval(timerInterval);
     switchScreen("gameover");
-    document.getElementById("final-score-display").innerText = currentScore;
+    document.getElementById("final-score-display").textContent = currentScore;
     
     const avatar = AVATAR_OPTIONS[avatarIndex];
-    const endAvatarEl = document.getElementById("end-screen-avatar");
-    endAvatarEl.style.backgroundColor = avatar.color;
-    endAvatarEl.style.borderColor = avatar.color;
-    endAvatarEl.style.display = 'flex';
-    endAvatarEl.style.justifyContent = 'center';
-    endAvatarEl.style.alignItems = 'center';
-    endAvatarEl.style.fontSize = '45px';
-    endAvatarEl.innerText = avatar.icon;
+    applyAvatarStyle(document.getElementById("end-screen-avatar"), avatar, "45px");
 }
 
-// Google Sheets Score Submission (Locked to the exact game mode played)
+// Google Sheets Score Submission
 document.getElementById("goto-leaderboard-btn").addEventListener("click", async () => {
     const btn = document.getElementById("goto-leaderboard-btn");
-    const gameOperation = selectedOperation; // Lock in the operation just completed
+    const gameOperation = selectedOperation;
     
-    btn.innerText = "Saving...";
+    btn.textContent = "Saving...";
     btn.disabled = true;
 
     try {
@@ -233,7 +225,6 @@ document.getElementById("goto-leaderboard-btn").addEventListener("click", async 
             })
         });
         
-        // Force leaderboard view to match the specific game mode just played
         currentLeaderboardOp = gameOperation; 
         updateFilterButtonUI(currentLeaderboardOp);
         
@@ -244,7 +235,7 @@ document.getElementById("goto-leaderboard-btn").addEventListener("click", async 
         console.error("Error saving score:", error);
         alert("Could not save score, but great job playing!");
     } finally {
-        btn.innerText = "Save to Leaderboard 🌟";
+        btn.textContent = "Save to Leaderboard 🌟";
         btn.disabled = false;
     }
 });
@@ -255,31 +246,43 @@ async function loadLeaderboard(operation) {
     listEl.innerHTML = "<li>Loading top scores...</li>";
     
     try {
-        const response = await fetch(`${WEB_APP_URL}?operation=${operation}`);
+        const response = await fetch(`${WEB_APP_URL}?operation=${encodeURIComponent(operation)}`);
         const data = await response.json();
         
         listEl.innerHTML = "";
-        if (data.length === 0) {
+        if (!Array.isArray(data) || data.length === 0) {
             listEl.innerHTML = "<li>No scores for this mode yet. Be the first!</li>";
             return;
         }
 
         data.forEach((entry, idx) => {
-            let avtIdx = entry.level; 
-            if (avtIdx === undefined || isNaN(avtIdx)) avtIdx = 0; 
-            
-            const avatar = AVATAR_OPTIONS[parseInt(avtIdx)];
+            const parsedIdx = parseInt(entry.level, 10);
+            const safeIdx = (!isNaN(parsedIdx) && parsedIdx >= 0 && parsedIdx < AVATAR_OPTIONS.length)
+                ? parsedIdx
+                : 0;
+            const avatar = AVATAR_OPTIONS[safeIdx];
 
             const li = document.createElement("li");
-            li.innerHTML = `
-                <div class="leaderboard-profile">
-                    <span>#${idx + 1}</span>
-                    <div class="ldr-avatar" style="background-color:${avatar.color}; border-color:${avatar.color}; display:flex; justify-content:center; align-items:center; font-size:16px;">
-                        ${avatar.icon}
-                    </div>
-                    <span>${entry.name}</span>
-                </div>
-                <span>${entry.score} pts</span>`;
+
+            const profileDiv = document.createElement("div");
+            profileDiv.className = "leaderboard-profile";
+
+            const rankSpan = document.createElement("span");
+            rankSpan.textContent = `#${idx + 1}`;
+
+            const avatarDiv = document.createElement("div");
+            avatarDiv.className = "ldr-avatar";
+            applyAvatarStyle(avatarDiv, avatar, "16px");
+
+            const nameSpan = document.createElement("span");
+            nameSpan.textContent = entry.name || "Anonymous Explorer";
+
+            profileDiv.append(rankSpan, avatarDiv, nameSpan);
+
+            const scoreSpan = document.createElement("span");
+            scoreSpan.textContent = `${entry.score} pts`;
+
+            li.append(profileDiv, scoreSpan);
             listEl.appendChild(li);
         });
     } catch (error) {
@@ -291,18 +294,14 @@ async function loadLeaderboard(operation) {
 // Update Active Button UI Styling
 function updateFilterButtonUI(op) {
     document.querySelectorAll(".filter-btn").forEach(btn => {
-        if (btn.getAttribute("data-op") === op) {
-            btn.classList.add("active");
-        } else {
-            btn.classList.remove("active");
-        }
+        btn.classList.toggle("active", btn.getAttribute("data-op") === op);
     });
 }
 
 // Filter Button Click Listeners
 document.querySelectorAll(".filter-btn").forEach(btn => {
     btn.addEventListener("click", async (e) => {
-        const op = e.target.getAttribute("data-op");
+        const op = e.currentTarget.getAttribute("data-op");
         currentLeaderboardOp = op;
         updateFilterButtonUI(op);
         await loadLeaderboard(op);
